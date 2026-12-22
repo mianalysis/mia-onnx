@@ -3,8 +3,10 @@ package io.github.mianalysis.mia.module.images.process;
 import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
+import ai.onnxruntime.OrtProvider;
 import ai.onnxruntime.OrtSession;
 import ai.onnxruntime.OrtSession.Result;
+import ai.onnxruntime.OrtSession.SessionOptions;
 import ai.onnxruntime.TensorInfo;
 import com.drew.lang.annotations.Nullable;
 import ij.CompositeImage;
@@ -41,6 +43,8 @@ import io.github.mianalysis.mia.object.refs.collections.PartnerRefs;
 import io.github.mianalysis.mia.object.system.Status;
 import io.github.mianalysis.mia.process.imagej.ImageTiler;
 import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import net.imagej.ImageJ;
 import net.imagej.patcher.LegacyInjector;
 import org.scijava.Priority;
@@ -76,7 +80,13 @@ public class RunONNXModel extends Module {
 
     public static final String TILE_OVERLAP = "Tile overlap (px)";
 
+    public static final String EXECUTION_SEPARATOR = "Execution controls";
+
+    public static final String USE_GPU = "Use GPU";
+
     private String initialisedModelPath = "";
+
+    private boolean initialisedUseGPU = false;
 
     private OrtEnvironment environment = null;
 
@@ -90,10 +100,11 @@ public class RunONNXModel extends Module {
         String[] ALL = new String[] { EIGHT, SIXTEEN, THIRTY_TWO };
     }
 
-    public static void main(String[] args) {
-        // The following must be called before initialising ImageJ
+    static {
         LegacyInjector.preinit();
+    }
 
+    public static void main(String[] args) {
         // Creating a new instance of ImageJ
         new ij.ImageJ();
 
@@ -249,6 +260,7 @@ public class RunONNXModel extends Module {
         String outputClasses = parameters.getValue(OUTPUT_CLASSES, workspace);
         String modelPath = parameters.getValue(MODEL_PATH, workspace);
         int tileOverlap = parameters.getValue(TILE_OVERLAP, workspace);
+        boolean useGPU = parameters.getValue(USE_GPU, workspace);
 
         int bitDepth = Integer.parseInt(outputBitDepth);
 
@@ -279,11 +291,22 @@ public class RunONNXModel extends Module {
         }
 
         try {
-            if (environment == null || !initialisedModelPath.equals(modelPath)) environment = OrtEnvironment.getEnvironment();
+            if (environment == null) environment = OrtEnvironment.getEnvironment();
 
-            if (session == null || !initialisedModelPath.equals(modelPath)) session = environment.createSession(modelPath);
+            if (session == null || !initialisedModelPath.equals(modelPath) || initialisedUseGPU != useGPU) {
+                SessionOptions sessionOptions = new OrtSession.SessionOptions();
+                if (useGPU) {
+                    Set<OrtProvider> providers = OrtEnvironment.getAvailableProviders();
+                    if (providers.contains(OrtProvider.CORE_ML)) sessionOptions.addCoreML();
+                    if (providers.contains(OrtProvider.CUDA)) sessionOptions.addCUDA();
+                }
 
-            initialisedModelPath = modelPath;
+                session = environment.createSession(modelPath, sessionOptions);
+
+                initialisedModelPath = modelPath;
+                initialisedUseGPU = useGPU;
+
+            }
 
             // Tiling image if necessary
             Image tiledInputImage = tileImage(session, inputImage, tileOverlap);
@@ -368,6 +391,9 @@ public class RunONNXModel extends Module {
         parameters.add(new SeparatorP(MODEL_SEPARATOR, this));
         parameters.add(new FilePathP(MODEL_PATH, this));
         parameters.add(new IntegerP(TILE_OVERLAP, this, 64));
+
+        parameters.add(new SeparatorP(EXECUTION_SEPARATOR, this));
+        parameters.add(new BooleanP(USE_GPU, this, false));
     }
 
     @Override
@@ -387,6 +413,9 @@ public class RunONNXModel extends Module {
         returnedParameters.add(parameters.getParameter(MODEL_SEPARATOR));
         returnedParameters.add(parameters.getParameter(MODEL_PATH));
         returnedParameters.add(parameters.getParameter(TILE_OVERLAP));
+
+        returnedParameters.add(parameters.getParameter(EXECUTION_SEPARATOR));
+        returnedParameters.add(parameters.getParameter(USE_GPU));
 
         return returnedParameters;
     }
