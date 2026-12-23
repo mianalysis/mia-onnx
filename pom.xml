@@ -40,6 +40,39 @@
         </repository>
     </repositories>
 
+    <profiles>
+        <profile>
+            <id>cpu</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>com.microsoft.onnxruntime</groupId>
+                    <artifactId>onnxruntime</artifactId>
+                    <version>1.23.2</version>
+                </dependency>
+            </dependencies>
+            <build>
+                <finalName>${project.artifactId}-${project.version}</finalName>
+            </build>
+        </profile>
+
+        <profile>
+            <id>cuda</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.microsoft.onnxruntime</groupId>
+                    <artifactId>onnxruntime_gpu</artifactId>
+                    <version>1.23.2</version>
+                </dependency>
+            </dependencies>
+            <build>
+                <finalName>${project.artifactId}-cuda-${project.version}</finalName>
+            </build>
+        </profile>
+    </profiles>
+
     <dependencies>
         <dependency>
             <groupId>net.imagej</groupId>
@@ -67,12 +100,6 @@
             <artifactId>mia-plugin</artifactId>
             <version>1.8.0</version>
             <scope>${scp}</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>com.microsoft.onnxruntime</groupId>
-            <artifactId>onnxruntime</artifactId>
-            <version>1.23.2</version>
         </dependency>
     </dependencies>
 
@@ -114,7 +141,6 @@
                     <compilerArgument>-proc:none</compilerArgument>
                 </configuration>
             </plugin>
-
         </plugins>
     </build>
 </project>
